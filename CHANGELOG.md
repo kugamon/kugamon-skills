@@ -4,6 +4,17 @@ All notable changes to this repository are documented here. This project loosely
 
 ## [Released]
 
+## [0.5.1] — 2026-12-05
+
+### Changed
+
+- **The skill is no longer marked beta.** `status: Beta` is removed from the `SKILL.md` frontmatter: the skill is live and in production use. Its guidance is unchanged.
+- Version `0.5.0` → `0.5.1` in `SKILL.md`, `plugin.json` and `marketplace.json`, so installed copies pick up the change.
+
+### Notes
+
+- Docs-only change.
+
 ## [0.5.0] — 2026-11-26
 
 ### Changed
