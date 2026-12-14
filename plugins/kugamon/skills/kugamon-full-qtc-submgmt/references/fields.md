@@ -63,7 +63,7 @@ Required: `OpportunityId`, `PricebookEntryId` (not `Product2Id`), `Quantity`. St
 | `kugo2p__CustomerPONumber__c`, `kugo2p__CustomerPODate__c` | | |
 | `kugo2p__IsRestricted__c` | Checkbox | A Restricted Quote can't generate an Order or be sent |
 
-**Status**: `kugo2p__RecordStatus__c` (Text 30: `Draft`, `Sent`, `Won`, `Lost`, `Cancelled`) holds the value; `kugo2p__Status__c` is a formula with action links. `kugo2p__DateSent__c`, `kugo2p__DateClosed__c` are stamped.
+**Status**: `kugo2p__RecordStatus__c` (Text 30: `Draft`, `Sent`, `Won`, `Lost`, `Cancelled`) holds the value; `kugo2p__Status__c` is a formula with action links. `kugo2p__DateSent__c` is stamped the first time the Quote is Sent, and `kugo2p__DateClosed__c` the first time it becomes Won, Lost or Cancelled.
 
 **Auto-managed (never set)**: `Name` (`SQ-{YYMMDD}-{0000000}`), `kugo2p__Status__c`, `kugo2p__OnlineApprovalKey__c` (set by Kugamon), and the totals. Formulas: Total, Subtotal, Net, Product and Service Total and Subtotal, Total Discount, Total Tax and Total VAT/GST Amounts. Roll-ups: Product, Service and Charge/Credit Amounts. Stored but recalculated by the line triggers: Product and Service Discount, Tax and VAT/GST Amounts.
 
@@ -156,7 +156,7 @@ Quote to Cash cancels the line's `Scheduled` invoice lines and service delivery 
 |---|---|
 | `Name` | `INV-{YYMMDD}-{0000000}` |
 | `kugo2p__Account__c`, `kugo2p__SalesOrder__c`, `kugo2p__AdditionalAccountDetail__c` | |
-| `kugo2p__InvoiceDate__c`, `kugo2p__InvoiceDueDate__c` | Due = Invoice Date + Days Till Payment Due |
+| `kugo2p__InvoiceDate__c`, `kugo2p__InvoiceDueDate__c` | Due = Invoice Date + the AAD's Days Till Payment Due (blank = 0) |
 | `kugo2p__RecordStatus__c` | `Unsent`, `Sent`, `Cancelled` |
 | `kugo2p__IsPosted__c`, `kugo2p__DatePosted__c` | Posted to accounting |
 | `kugo2p__PaymentStatus__c` | Formula: `Unpaid`, `Partially Paid`, `Paid`, blank |
@@ -177,16 +177,33 @@ Quote to Cash cancels the line's `Scheduled` invoice lines and service delivery 
 | `kugo2p__SalesOrder__c` or `kugo2p__Invoice__c` | One, never both |
 | `kugo2p__Account__c`, `kugo2p__Contact__c`, `kugo2p__Opportunity__c` | |
 | `kugo2p__Amount__c`, `kugo2p__Date__c` | 2 decimals |
-| `kugo2p__Status__c` | `Completed`, `Authorized`, `Scheduled`, `Pending`, `Declined`, `Error`, `Expired`, `Voided`, `Reversed` |
+| `kugo2p__Status__c` | `Completed`, `Authorized`, `Scheduled`, `Pending`, `Declined`, `Error`, `Expired`, `Voided`, `Reversed`. `In Process` also appears while a gateway call is under way; it isn't a picklist value |
 | `kugo2p__Transaction_Type__c` | `Payment`, `Authorization`, `Refund` |
 | `kugo2p__Parent_Transaction__c` | The original Payment, on a refund |
-| `kugo2p__Payment_Type__c`, `kugo2p__Payment_Processor__c`, `kugo2p__Processor_Connection__c`, `kugo2p__Payment_Method__c`, `kugo2p__Payment_Profile__c` | How it was paid |
+| `kugo2p__Payment_Type__c` | `Cash`, `Check or Money Order`, `Credit Card`, `ECheck`, `Electronic Funds Transfer`, `Other`. Stripe Payments also get `Cash App Pay` and `Amazon Pay`, which aren't picklist values (SKILL.md, Workflow 6) |
+| `kugo2p__Payment_Processor__c`, `kugo2p__Processor_Connection__c`, `kugo2p__Payment_Method__c`, `kugo2p__Payment_Profile__c` | How it was paid |
 | `kugo2p__Transaction_Id__c`, `kugo2p__Memo__c` | Gateway reference and message |
 | `kugo2p__Is_Test_Transaction__c` | Test-mode payment |
 
 `kugo2p__AppliedPayment__c`: `kugo2p__Payment__c` (master-detail), `kugo2p__AmountApplied__c`, `kugo2p__Invoice__c`, `kugo2p__InvoiceLine__c`, `kugo2p__InvoiceAdditionalChargeCredit__c`, `kugo2p__SalesOrder__c`, `kugo2p__SalesOrderProductLine__c`, `kugo2p__SalesOrderServiceLine__c`, `kugo2p__SalesOrderAdditionalChargeCredit__c`; `kugo2p__Status__c`, `kugo2p__TransactionType__c`, `kugo2p__TransactionId__c` are formulas reading the Payment. Applications are rebuilt by Kugamon — don't write them.
 
 `kugo2p__Processor_Connection__c`: record type = gateway; `kugo2p__Default_Connection__c` (one per org), `kugo2p__Assigned_to_Terminal__c`, `kugo2p__Test_Mode__c`, `kugo2p__Site_Checkout__c`. `kugo2p__Payment_Profile__c` (Recurring Charge): `kugo2p__Account__c`, `kugo2p__SalesOrder__c`, `kugo2p__SalesOrderServiceLine__c`, `kugo2p__Amount__c`, `kugo2p__Frequency__c`, `kugo2p__Next_Payment_Date__c`, `kugo2p__Subscription_Status__c`.
+
+## Tax fields
+
+How they are used is in SKILL.md, Tax.
+
+| Where | Fields | Notes |
+|---|---|---|
+| AAD, Quote, Order | `kugo2p__TaxLocation__c` | Lookup(Tax Location). AAD → new Quote or Order → each new line. Blank = no Excise, Sales or Usage tax |
+| AAD, Quote, Order | `kugo2p__TaxableSales__c`, `kugo2p__TaxableUsage__c`, `kugo2p__TaxableExcise__c`, `kugo2p__TaxableVAT__c` | Copied AAD → Quote → Order. **For reference only — not used to calculate tax** |
+| AAD, Quote, Order | `kugo2p__ResaleCertificate__c`, `kugo2p__ResaleCertificateExpires__c`, `kugo2p__VATRegistration__c`; AAD only: `kugo2p__VATExemptReason__c` | For reference only |
+| APD, Additional Charge/Credit | `kugo2p__TaxableSales__c`, `kugo2p__TaxableUsage__c`, `kugo2p__TaxableExcise__c`, `kugo2p__TaxableVAT__c`, `kugo2p__VAT__c` | Decide whether the Product or charge is taxed; copied to each new line |
+| Quote and Order Product, Service and Charge/Credit lines | `kugo2p__TaxLocation__c`, the four Taxable boxes, `kugo2p__VAT__c` | Copied when the line is created |
+| Quote and Order Product, Service and Charge/Credit lines | `kugo2p__TaxSalesRate__c`, `kugo2p__TaxUsageRate__c`, `kugo2p__TaxExciseRate__c`, `kugo2p__VATRate__c` | The rates the line was created with (reset when the header's Tax Location changes) |
+| Quote and Order Product, Service and Charge/Credit lines | `kugo2p__TaxAmount__c`, `kugo2p__VATAmount__c` | Calculated by Kugamon — never write them |
+| `kugo2p__TaxRate__c` | `kugo2p__TaxLocation__c` (master-detail), `kugo2p__Type__c` (`Sales`, `Usage`, `Excise`), `kugo2p__Rate__c`, `kugo2p__Jurisdiction__c` | One rate of each Type per Tax Location. Jurisdiction is information only |
+| `kugo2p__VATRate__c` | `kugo2p__VAT__c`, `kugo2p__VATRate__c`, `kugo2p__DateEffective__c`, `kugo2p__DateExpire__c` | A rate is used from its Date Effective; Date Expire doesn't stop it |
 
 ## Subscription (`kuga_sub__Subscription__c`)
 

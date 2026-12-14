@@ -9,7 +9,8 @@ Reference for the `kugamon-full-qtc-submgmt` skill. Symptom first, then the usua
 - **Quote total vs. Amount mismatch**: `HAS_KUGA_SUB = true` → `Amount` may be MRR; compare with `kuga_sub__AnnualContractValueInitial__c`. `HAS_KUGA_SUB = false` → excluded lines, zero quantities, Quantity rounding and lines without a Price Book Entry explain differences; price decimals don't.
 - **ACV double-counting**: lines with `kuga_sub__Renew__c = false` but non-zero ARR. Set Renew = true on recurring lines (`amounts-and-renew.md`).
 - **Every new Quote expires today**: Kugamon Settings Quote Valid In Days is blank.
-- **Wrong Contacts, terms or tax flags on a new Quote or Order**: they come from the AAD. Fix the AAD.
+- **Wrong Contacts, terms or Tax Location on a new Quote or Order**: they come from the AAD. Fix the AAD.
+- **Date Closed is blank on a Won or Lost Quote**: it was closed before the org reached the kugo2p version in Package versions, by a route that didn't set it then. Fill it in by hand.
 - **A Quote stayed Draft after it was emailed**: the subject must contain the Quote number, the email must be logged against the Quote, and the sender needs a Kugamon license.
 - **Generate Order left the Quote Won with no Order**: the Quote is Restricted or its Price Book was renamed, deleted or deactivated. Fix it (Choose Price Book) and click Generate Order again.
 - **The price isn't the List Price** (or should have been the customer's price): check the price lookup order in `pricing-and-decimals.md`. Lines created through the API with a blank Sales Price get only the List Price.
@@ -35,11 +36,27 @@ Reference for the `kugamon-full-qtc-submgmt` skill. Symptom first, then the usua
 
 ## Invoices and Payments
 
-- **The payment shows but the Invoice is still unpaid**: the Payment isn't `Completed` (often Authorized, Pending, or a gateway call that didn't finish).
+- **The payment shows but the Invoice is still unpaid**: the Payment isn't `Completed` (often Authorized, Pending, or `In Process` — a gateway call that didn't finish). A Stripe card Payment taken at the payment terminal, and every Stripe bank payment, completes when Stripe's webhook arrives.
+- **A Stripe bank payment has been Pending for days**: expected for up to 4 business days. With a bank account typed in by hand, it also waits for the customer to confirm Stripe's small deposit (10 days). Check the PaymentIntent in Stripe.
+- **A Stripe bank payment never leaves Pending**: the Stripe webhook endpoint isn't subscribed to `payment_intent.succeeded` (Workflow 6, Set-up in Stripe).
+- **A Stripe payment is stuck In Process, or Stripe shows a payment Salesforce doesn't**: the webhook didn't arrive or didn't match a Payment. Check the endpoint and its delivery log in Stripe. `In Process` Payments are deleted after 30 minutes, so check soon.
+- **Stripe's delivery log shows failed deliveries**: no Payment matched the event, or the endpoint is subscribed to an event type Kugamon doesn't handle. Subscribe it to the five events in Workflow 6 only.
+- **We set a Payment to Error but the Invoice still counts it**: only `Reversed` and `Voided` remove a Payment's applications. Use `Reversed` for a manual Payment.
+- **A Stripe Payment's Payment Type is blank, or says Electronic Funds Transfer for a bank payment**: it was taken before the org reached the kugo2p version in Package versions.
 - **Paid on the Order, but the Invoices show unpaid**: check the Payment is Completed; Release re-applies Order Payments to the Invoices.
 - **Balance Due is negative**: the customer overpaid; the extra sits on the first line.
 - **Monthly invoicing produced one invoice**: the service's Unit of Term is Year, or the whole term falls inside one month.
 - **Can't unrelease or cancel the Order**: a Shipment is Shipped or Delivered, an Invoice is Posted, or a Payment is applied to one of its Invoices.
+
+## Tax
+
+- **A tax-exempt customer is still charged tax**: the Taxable boxes on the AAD, Quote and Order don't stop tax. Clear the Tax Location on the Account's AAD, and on the open Quote or Order (SKILL.md, Tax).
+- **No tax on a line**: check, in order, the Quote's or Order's Tax Location; the line's Tax Location; that the location has a Tax Rate of that Type; the Product's Taxable box; and, for VAT/GST, the Product's VAT/GST and that it has a rate with a Date Effective of today or earlier.
+- **The wrong sales tax rate is used**: the Tax Location has two rates of the same Type, and the most recently modified one wins. Keep one rate of each Type; to change a rate, edit it.
+- **A Tax Rate was changed but the Quote didn't**: lines keep the rates they were created with. Change the header's Tax Location to another location and back to re-read today's rates.
+- **The Order's tax differs from the Quote's**: a rate changed between quoting and Generate Order. The Order takes the rates in force when it is generated, by design.
+- **A line has a different Tax Location from its Quote or Order**: it was changed on the line. The next change of the header's Tax Location moves it with the others.
+- **VAT/GST is missing, or an old VAT/GST rate is still used**: check the Product's Taxable VAT/GST box and its VAT/GST. Date Expire doesn't stop a rate being used — keep only one rate effective at a time.
 
 ## Quote Chat
 

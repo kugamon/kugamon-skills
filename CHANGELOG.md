@@ -4,6 +4,31 @@ All notable changes to this repository are documented here. This project loosely
 
 ## [Released]
 
+## [0.6.0] — 2026-12-14
+
+### Added
+
+Record-level content from the Quote to Cash Master Knowledge document as of 14 December 2026:
+
+- **Tax** — a new section in `SKILL.md` ("How Kugamon is built", after Pricing and Decimal Prices): what decides a line's tax (the line's Tax Location, the Product's Taxable boxes and its VAT/GST); a tax-exempt customer is a blank Tax Location; the Taxable boxes on the AAD, Quote and Order are for reference only; rates are copied when a line is created; changing the header's Tax Location resets every line; Generate Order uses today's rates.
+- **Stripe payments** — a new part of Workflow 6: card and bank (ACH) payment statuses, the Payment Type set from the Stripe payment method, the webhook path and the five events to subscribe, what isn't recorded from Stripe, and the Online Payment link's amount rule.
+- `references/fields.md` — a **Tax fields** table; the Payment Type values.
+- `references/queries.md` — two tax queries: a line's tax inputs, and open Quotes that still carry a Tax Location.
+- `references/troubleshooting.md` — a **Tax** group, six Stripe and payment entries, and a Date Closed entry.
+- Package versions table — a `kugo2p` 11.0.5+ row for the behaviours below.
+
+### Changed
+
+- **Workflow 1** — Date Closed is set the first time a Quote becomes Won, Lost or Cancelled, by any route; a direct write of Record Status sets it too.
+- **Workflow 5** — New Invoice takes its Due Date from the AAD's Days Till Payment Due (not Kugamon Settings'); editing the Invoice Date resets the Due Date the same way.
+- **Workflow 6** — `Pending` covers a Stripe bank payment waiting on the bank; `In Process` is explained; only `Reversed` and `Voided` remove a Payment's applications, by design.
+- **Common Issues** — "tax flags" corrected to "Tax Location"; two new entries (an exempt customer still charged tax; a Stripe bank payment Pending for days).
+- Version `0.5.1` → `0.6.0` in `SKILL.md`, `plugin.json` and `marketplace.json`.
+
+### Notes
+
+- Docs-only change. The other six reference files are unchanged.
+
 ## [0.5.1] — 2026-12-05
 
 ### Changed

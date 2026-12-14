@@ -1,7 +1,7 @@
 ---
 name: kugamon-full-qtc-submgmt
 description: Manage the full Kugamon Quote-to-Cash lifecycle in Salesforce — opportunities, quotes, orders, invoices, payments, shipments, and assets, which uses the kugo2p namespace (Kugamon Quote to Cash). And optionally Managed the full Kugamon Subscription Billing lifecycle  in Salesforce - opportunities, quotes, orders, invoices, payments, shipments, contracts, subscriptions, and assets, which requires the kuga_sub namespace (Kugamon Subscription Management). Detects which packages and versions are installed and adapts accordingly. Covers cancelling subscriptions and contracts, merging contracts, and refreshing renewal opportunity products. Use when users request operations on any Kugamon object.
-version: 0.5.1
+version: 0.6.0
 ---
 
 # Kugamon Quote-to-Cash and Subscription Management
@@ -19,7 +19,7 @@ Full lifecycle skill for Kugamon RevOps for Salesforce.
 
 **Start here** — Package Detection (and Package versions) · ⚠️ CRITICAL: Opportunity Pipeline Forecasting Field · Quote and Opportunity Sync · Writing Kugamon Records Through the API
 
-**How Kugamon is built** — Object Model Overview · Additional Account Info (AAD) · Order Release Architecture · Product Setup · Pricing and Decimal Prices
+**How Kugamon is built** — Object Model Overview · Additional Account Info (AAD) · Order Release Architecture · Product Setup · Pricing and Decimal Prices · Tax
 
 **Workflows** — 1: Quote Creation · 2: Order Management · 3: Order Release · 4: Subscription & Contract Management · 4a: Cancel a Subscription · 4b: Cancel a Contract · 4c: Merge Contracts · 4d: Refresh Products · 5: Invoices · 6: Payments · 7: Shipments · 8: 2-way Quote Chat
 
@@ -37,7 +37,7 @@ Full lifecycle skill for Kugamon RevOps for Salesforce.
 | `references/pricing-and-decimals.md` | How a line's price is found, Account Pricing, Tiered Pricing, kits, configurable products, Price Scale and the full 6-decimal field matrix |
 | `references/amounts-and-renew.md` | Amount fields and comparison rules; the `kuga_sub__Renew__c` revenue guide |
 | `references/record-types-and-names.md` | Record types; Name field formats and sample-data rules |
-| `references/troubleshooting.md` | Symptoms, causes and fixes (Common Issues in full) |
+| `references/troubleshooting.md` | Symptoms, causes and fixes (Common Issues in full), including tax and Stripe payments |
 
 **Keeping it organized.** Keep this order when the skill is extended: put a new section in the group it belongs to and add it to this list. Rules and steps stay in this file; long field tables, query lists and matrices go in the matching reference file. Package versions appear only in the Package versions table.
 
@@ -56,7 +56,7 @@ This flag controls revenue classification, line-item separation, and whether Ord
 
 ### Package versions
 
-Some behaviour depends on the installed version. Read the versions before using Quote Chat, relying on 6-decimal prices, or cancelling or merging. Query the Tooling API (`InstalledSubscriberPackage` can't be filtered on namespace in the query — select all rows and filter on `SubscriberPackage.NamespacePrefix` yourself):
+Some behaviour depends on the installed version. Read the versions before using Quote Chat, relying on 6-decimal prices, cancelling or merging, or answering questions about tax, invoice due dates or Stripe payments. Query the Tooling API (`InstalledSubscriberPackage` can't be filtered on namespace in the query — select all rows and filter on `SubscriberPackage.NamespacePrefix` yourself):
 
 ```sql
 -- Tooling API
@@ -69,6 +69,7 @@ FROM InstalledSubscriberPackage
 | Package version | What it adds or changes |
 |---|---|
 | `kugo2p` 11.0+ | Price Scale and up to 6 decimals on line prices (Pricing and Decimal Prices). Quote Chat (Workflow 8). New Quote acceptance and rejection email templates. |
+| `kugo2p` 11.0.5+ | A changed Tax Location on a Quote or Order moves every line to it (Tax). New Invoice and an Invoice Date edit take the Due Date from the AAD (Workflow 5). Date Closed is set on every route that closes a Quote (Workflow 1). Stripe bank (ACH) payments are `Pending` until the bank settles them, and Stripe Payments get a Payment Type (Workflow 6). |
 | `kuga_sub` 7.0+ | Subscription Purchase Price holds 6 decimals. Renewal orders created by the Renewal Order automation take their contacts from the Contract (Workflow 4). |
 | `kuga_sub` 7.1+ | Merge Contract (Workflow 4c). Cancelling a Subscription also cancels its Order Service Line and stops that line's scheduled billing (Workflow 4a). Refresh Products and Order Release leave out cancelled Order Service Lines (Workflow 4d). Subscriptions can be moved to another Contract. |
 
@@ -242,6 +243,29 @@ Account Pricing, Tiered Pricing, kits, configurable products and the full field 
 
 ---
 
+## Tax
+
+Three things decide a line's tax. None of them is the Taxable boxes on the Account's AAD, the Quote or the Order.
+
+| Input | Set on | Reaches the line |
+|---|---|---|
+| Tax Location (`kugo2p__TaxLocation__c`) | The AAD | Copied to a new Quote or Order, then to each new line |
+| Taxable Excise, Sales, Usage and VAT/GST | The Product's APD, or the Additional Charge/Credit | Copied to each new line |
+| VAT/GST (`kugo2p__VAT__c`) | The Product's APD, or the Additional Charge/Credit | Copied to each new line |
+
+- **Excise, Sales and Usage tax.** A line gets the Tax Location's rate of a type (`kugo2p__TaxRate__c`, Type `Sales`, `Usage` or `Excise`) when the line's own Taxable box for that type is ticked; otherwise 0. A Tax Location should hold one rate of each type: with two of the same type the most recently modified one is used, so a combined state, county and city rate is entered as one rate. A rate can't be zero — to charge none of a type, leave that type off the location.
+- **VAT/GST.** A line gets the rate of its Product's VAT/GST when the Product has Taxable VAT/GST ticked and that VAT/GST has a rate (`kugo2p__VATRate__c`) with a Date Effective of today or earlier. VAT/GST doesn't depend on the Tax Location. Date Expire doesn't stop a rate being used — keep only one rate effective at a time.
+- **A tax-exempt customer is a blank Tax Location.** With no Tax Location a line finds no rates, so Excise, Sales and Usage tax are 0. Clear the Tax Location on the Account's AAD, and on any open Quote or Order. Unticking the Taxable boxes on the AAD, Quote or Order does nothing: they are copied from the AAD to the Quote and the Order for reference, and the calculation doesn't read them. VAT/GST has no per-customer switch — it follows the Product.
+- **For reference only:** Resale Certificate, Resale Certificate Expires, VAT Registration and VAT Exempt Reason. They don't change the tax.
+- **Rates are copied when a line is created**, by any route (Kugamon's screens, the API, Data Loader). Saving an existing line, or editing a Tax Rate or VAT/GST Rate, doesn't change it.
+- **Changing the header's Tax Location resets every line** (see Package versions). Every Product Line, Service Line and Charge/Credit Line on the Quote or Order moves to the new location and takes its current Excise, Sales and Usage rates — including a line that had been given a different location by hand. Clearing it sets those rates to 0. It works on any Record Status and doesn't touch VAT/GST. On a Released Order, Invoice Lines calculate their tax from the Order Line, so the tax on its Invoices follows (an Invoice's own Charge/Credit lines keep their rates). Saving the header without changing the Tax Location does nothing; to re-read today's rates, change it to another location and back.
+- **Generate Order uses today's rates**, not the Quote's, by design: an open Quote keeps the tax it was quoted with, and the Order charges the rates in force when it is generated. Clone Quote also re-reads today's rates.
+- **Never write tax or VAT/GST amounts** — Kugamon recalculates them from the line's rates.
+
+To answer "why is there no tax on this line?", check in order: the Quote's or Order's Tax Location; the line's Tax Location; that the location has a rate of that type; the Product's Taxable box; and, for VAT/GST, the Product's VAT/GST and its effective rate. Queries: `references/queries.md`, Tax and VAT/GST. Fields: `references/fields.md`, Tax fields.
+
+---
+
 ## Workflow 1: Quote Creation
 
 **Step 0 — Opportunity and Opportunity Products (if needed).** Required: `Name`, `StageName`, `CloseDate`; set `AccountId` and an active `Pricebook2Id`. Create Opportunity Products with `PricebookEntryId` (not `Product2Id`). When `HAS_KUGA_SUB = true`, always set `kuga_sub__Renew__c` (`true` = recurring → MRR/ARR; `false` = one-time → NonRecurringRevenue) and, for recurring lines, `kuga_sub__ServiceTerm__c` and `kuga_sub__UnitofTerm__c`. When `HAS_KUGA_SUB = false`, the APD's `kugo2p__Service__c` decides Service vs Product lines.
@@ -277,8 +301,8 @@ Whether a new Quote copies the Opportunity Products: with kuga_sub, always. With
 
 - **Won doesn't create an Order** — Generate Order does (Workflow 2).
 - **Sent by email**: a completed Task logged on the Quote whose subject contains the Quote number moves a Draft Quote to Sent. Emailing from Email PDF or Email Link does this.
-- Date Sent is stamped the first time the Quote becomes Sent; Date Closed is stamped when a Status Link closes it.
-- Writing Record Status directly corrects the value but skips Kugamon's side effects (no Date Closed, no Order).
+- Date Sent is stamped the first time the Quote becomes Sent. Date Closed is stamped the first time the Quote becomes Won, Lost or Cancelled, by any route — a Status Link, the customer accepting or rejecting online, the Opportunity being closed, or a direct write (see Package versions). A Date Closed that already has a value is kept.
+- Writing Record Status directly sets the value and Date Closed, but never generates an Order.
 
 **Step 5 — Amounts.** When `HAS_KUGA_SUB = true`, compare `kugo2p__TotalAmount__c` with `kuga_sub__AnnualContractValueInitial__c` or `kuga_sub__TotalContractValue__c`, not `Amount`; when false, with `Amount`. Show all amount fields in the summary (`references/amounts-and-renew.md`).
 
@@ -426,7 +450,8 @@ UI only (Refresh Products button on the Opportunity). Deletes every product on t
 **How Invoices are created.**
 
 - **Order Release** (Workflow 3) builds Invoices dated by the Order's Invoice Schedule: one Invoice Line per Shipment Line (products) and per Service Delivery Schedule row (services), each linked to its Order Line; an Order/Invoice link per pair; Payments already taken on the Order are applied to the new Invoices. Defaults: Record Status `Unsent`; Payment Terms from the AAD; Payment Method from the Order, else the AAD; Due Date = Invoice Date + the AAD's Days Till Payment Due (blank = 0); Contacts, PO and addresses from the Order.
-- **New Invoice** (the Invoices tab, or the Account's Invoices related list) creates an empty `Unsent` Invoice for the Account. Charges/Credits can be added to it, but not Product or Service Lines. Its Due Date uses the **Kugamon Settings** Days Till Payment Due, not the AAD's. The Account must have exactly one AAD.
+- **New Invoice** (the Invoices tab, or the Account's Invoices related list) creates an empty `Unsent` Invoice for the Account. Charges/Credits can be added to it, but not Product or Service Lines. Its Due Date is today + the AAD's Days Till Payment Due (blank = 0), as on Invoices built at Release (see Package versions). The Account must have exactly one AAD.
+- **Editing the Invoice Date** resets the Due Date to the new date + the AAD's Days Till Payment Due (blank = 0).
 
 **Invoice Schedule.** The Order's `kugo2p__InvoiceSchedule__c` (else the AAD's) sets the period: Daily, Weekly, Monthly, Quarterly, Semi-Annually, Annually, or blank = one-time. Services are billed one delivery period (their Unit of Term) at a time, so a yearly service on Monthly invoicing is billed a year at a time. Only dates that receive a line become Invoices. When Kugamon Settings' Invoice Date Basis is set, the first Invoice Date can be in the past (used for historical invoices); otherwise it is never before today.
 
@@ -450,16 +475,38 @@ Never write "Posted" or "Paid" into Record Status. Balance Due (`kugo2p__Balance
 |---|---|
 | `Completed` | Captured. **Only Completed Payments are applied.** |
 | `Authorized` | Authorized, not captured. Not applied. |
-| `Scheduled`, `Pending` | Not complete. Not applied. |
+| `Scheduled`, `Pending` | Not complete. Not applied. A Stripe bank (ACH) payment is `Pending` while it waits on the bank. |
+| `In Process` | Not a picklist value: Kugamon writes it while a gateway call is under way. Not applied. One left behind is deleted after 30 minutes. |
 | `Declined`, `Error`, `Expired` | Failed; the gateway's message is in `kugo2p__Memo__c`. |
 | `Voided` | Cancelled at the gateway; its applications are removed. |
 | `Reversed` | Undone in Salesforce only, for manual Payments; its applications are removed. |
 
 - **Applications are rebuilt each time** a Payment becomes Completed, its amount or target changes, an Order is released, or a Payment moves from Completed to Reversed or Voided. Invoice Payments go to Charges/Credits first, then lines. Order Payments: Approved Orders → Charges/Credits, Product Lines, Service Lines; Released Orders → the Order's Invoice lines; other statuses → nothing applied. An overpayment sits on the first line, so Balance Due can go negative.
-- **Moving a Payment from Completed to Error** leaves its applications in place — use `Reversed` for a manual Payment.
+- **Only `Reversed` and `Voided` remove applications.** Moving a Payment from Completed to any other status (Error, Declined, Pending) leaves them in place, by design — use `Reversed` for a manual Payment.
 - **Refunds** are their own negative Payment, linked to the original by `kugo2p__Parent_Transaction__c`; Transaction Type is `Payment`, `Authorization` or `Refund`.
 - **Gateways** are `kugo2p__Processor_Connection__c` records (record type = Stripe, Authorize.Net, PayPal or eWay). One Default Connection for the whole org; Test Mode marks terminal payments as test transactions.
 - Charging a card, capturing, voiding and refunding happen in Kugamon's payment screens, run by the user. Don't attempt them through the API, and never enter or store card or bank details.
+
+### Stripe payments
+
+See Package versions for the kugo2p version these need.
+
+- **Cards.** On the Online Payment page a card that Stripe accepts is `Completed` at once. At the Lightning payment terminal the Payment stays `In Process` until Stripe's webhook arrives and completes it. Nothing is applied until the Payment is `Completed`.
+- **Bank accounts are offered only on the Online Payment page**; the payment terminal takes cards.
+- **Bank (ACH) payments stay `Pending`** until the bank settles them — up to 4 business days. A bank account typed in by hand must first be verified by the customer: Stripe sends a small deposit and the customer has 10 days to confirm it. The Payment becomes `Completed` when Stripe reports success, or `Declined` with Stripe's reason in `kugo2p__Memo__c` when it fails. Online, the confirmation page tells the customer whether the payment is complete, with the bank, or waiting for them to verify the account (with a link to do it).
+- **Payment Type** (`kugo2p__Payment_Type__c`) is set from the Stripe payment method:
+
+| Stripe payment method | Payment Type |
+|---|---|
+| Card | `Credit Card` |
+| US bank account (ACH) | `ECheck` |
+| Cash App Pay | `Cash App Pay` |
+| Amazon Pay | `Amazon Pay` |
+
+  `Cash App Pay` and `Amazon Pay` aren't values of the picklist, so they save but aren't offered in filters or edit screens. Which methods customers are offered is set in Stripe.
+- **Set-up in Stripe.** The webhook endpoint's path is `/services/apexrest/kugo2p/stripe/webhooks/v1/`. Subscribe it to exactly these five events: `charge.updated`, `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.requires_action`, `payment_intent.payment_failed`. Without `payment_intent.succeeded` a bank payment never leaves `Pending`; `charge.updated` is what records Stripe's transaction fee. Any other event type is answered with an error and shows in Stripe as a failed delivery.
+- **Not recorded from Stripe:** disputes, and refunds or cancellations made in the Stripe dashboard. Refund from Kugamon's payment screens.
+- **The Online Payment link** pays the record's Balance Due. An `amt` in the link is used only when it is more than zero and no more than the Balance Due; otherwise the page opens for the full Balance Due.
 
 Queries: `references/queries.md`, Payments.
 
@@ -512,11 +559,13 @@ Both chat objects are auto-numbered (`CP-{0000000}` and a 9-digit sequence); don
 
 ## Common Issues
 
-`references/troubleshooting.md` lists symptoms, causes and fixes for Quotes and Opportunities, Orders and Release, Subscriptions and Contracts, Invoices and Payments, and Quote Chat. The ones that come up most:
+`references/troubleshooting.md` lists symptoms, causes and fixes for Quotes and Opportunities, Orders and Release, Subscriptions and Contracts, Invoices and Payments, Tax, and Quote Chat. The ones that come up most:
 
 - **The Opportunity's products disappeared or were replaced** — expected on a Primary Quote's first sync and on a Price Book or currency mismatch (Quote and Opportunity Sync).
 - **Quote total vs. Amount mismatch** — in subscription orgs compare with `kuga_sub__AnnualContractValueInitial__c`, not `Amount`.
-- **Wrong Contacts, terms or tax flags on a new Quote or Order** — they come from the AAD.
+- **Wrong Contacts, terms or Tax Location on a new Quote or Order** — they come from the AAD.
+- **A tax-exempt customer is still charged tax** — the Taxable boxes on the AAD, Quote and Order don't stop tax; clear the Tax Location (Tax).
+- **A Stripe bank payment has been Pending for days** — expected for up to 4 business days, longer if the customer hasn't verified the bank account (Workflow 6).
 - **A status change or Release is refused** — read the message against the checks in Workflow 2.
 - **Order Release not creating Assets, Contracts or Subscriptions** — check the APD `CreateAsset__c`, the Product2 flags, the Order's Generate checkboxes and its status.
 - **A cancelled Subscription is still billing** — check the line's Cancel Reason, the kuga_sub version and whether more than 200 were cancelled in one transaction.

@@ -344,11 +344,29 @@ SELECT Id, Name, kugo2p__Description__c FROM kugo2p__VAT__c
 SELECT Id, kugo2p__VAT__r.Name, kugo2p__VATName__c, kugo2p__VATRate__c, kugo2p__DateEffective__c, kugo2p__DateExpire__c
 FROM kugo2p__VATRate__c WHERE kugo2p__VAT__c = '<vat_id>'
 
--- An Account's tax setup lives on its AAD
+-- An Account's tax setup lives on its AAD. Only the Tax Location changes the tax: blank = exempt from
+-- Excise, Sales and Usage tax. The Taxable boxes here are for reference only.
 SELECT Id, kugo2p__TaxLocation__r.Name, kugo2p__TaxableSales__c, kugo2p__TaxableUsage__c,
        kugo2p__TaxableExcise__c, kugo2p__TaxableVAT__c, kugo2p__VATRegistration__c,
        kugo2p__VATExemptReason__c, kugo2p__ResaleCertificate__c, kugo2p__ResaleCertificateExpires__c
 FROM kugo2p__AdditionalAccountDetail__c WHERE kugo2p__Account__c = '<account_id>'
+
+-- Why a Quote line has (or has no) tax: the line's own Tax Location, Taxable boxes and rates
+-- (same fields on kugo2p__SalesQuoteServiceLine__c and kugo2p__SalesQuoteAdditionalChargeCredit__c,
+--  and on the Order line objects with kugo2p__SalesOrder__c)
+SELECT Id, Name, kugo2p__TaxLocation__r.Name,
+       kugo2p__TaxableSales__c, kugo2p__TaxSalesRate__c,
+       kugo2p__TaxableUsage__c, kugo2p__TaxUsageRate__c,
+       kugo2p__TaxableExcise__c, kugo2p__TaxExciseRate__c,
+       kugo2p__TaxableVAT__c, kugo2p__VAT__r.Name, kugo2p__VATRate__c,
+       kugo2p__TaxAmount__c, kugo2p__VATAmount__c
+FROM kugo2p__SalesQuoteProductLine__c WHERE kugo2p__SalesQuote__c = '<quote_id>'
+
+-- Open Quotes that still carry a Tax Location for an Account that should be exempt
+SELECT Id, Name, kugo2p__RecordStatus__c, kugo2p__TaxLocation__r.Name
+FROM kugo2p__SalesQuote__c
+WHERE kugo2p__Account__c = '<account_id>' AND kugo2p__RecordStatus__c IN ('Draft', 'Sent')
+  AND kugo2p__TaxLocation__c != null
 ```
 
 ## Quote Chat
