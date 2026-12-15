@@ -10,6 +10,7 @@ Reference for the `kugamon-full-qtc-submgmt` skill. Symptom first, then the usua
 - **ACV double-counting**: lines with `kuga_sub__Renew__c = false` but non-zero ARR. Set Renew = true on recurring lines (`amounts-and-renew.md`).
 - **Every new Quote expires today**: Kugamon Settings Quote Valid In Days is blank.
 - **Wrong Contacts, terms or Tax Location on a new Quote or Order**: they come from the AAD. Fix the AAD.
+- **A Quote or Order went through for an Account on credit hold**: Credit Terms, Halt Reason, Credit Limit and Credit Available on the AAD are for reference only. Enforce a hold with the org's own validation rule or approval process.
 - **Date Closed is blank on a Won or Lost Quote**: it was closed before the org reached the kugo2p version in Package versions, by a route that didn't set it then. Fill it in by hand.
 - **A Quote stayed Draft after it was emailed**: the subject must contain the Quote number, the email must be logged against the Quote, and the sender needs a Kugamon license.
 - **Generate Order left the Quote Won with no Order**: the Quote is Restricted or its Price Book was renamed, deleted or deactivated. Fix it (Choose Price Book) and click Generate Order again.
@@ -43,6 +44,9 @@ Reference for the `kugamon-full-qtc-submgmt` skill. Symptom first, then the usua
 - **Stripe's delivery log shows failed deliveries**: no Payment matched the event, or the endpoint is subscribed to an event type Kugamon doesn't handle. Subscribe it to the five events in Workflow 6 only.
 - **We set a Payment to Error but the Invoice still counts it**: only `Reversed` and `Voided` remove a Payment's applications. Use `Reversed` for a manual Payment.
 - **A Stripe Payment's Payment Type is blank, or says Electronic Funds Transfer for a bank payment**: it was taken before the org reached the kugo2p version in Package versions.
+- **A Stripe refund showed "Refund request failed." but Stripe has the refund**: Stripe answered something other than `succeeded` (such as `pending`), so nothing was recorded. Check the refund in Stripe before refunding again (Workflow 6).
+- **A refund Payment is Completed but the customer says the money never arrived**: Stripe may have failed the refund later (`refund.failed`), which Kugamon doesn't pick up. Check the refund in Stripe.
+- **An Invoice's Due Date or Payment Terms don't match the Order's**: Invoices take Payment Terms and Days Till Payment Due from the AAD, not from the Order.
 - **Paid on the Order, but the Invoices show unpaid**: check the Payment is Completed; Release re-applies Order Payments to the Invoices.
 - **Balance Due is negative**: the customer overpaid; the extra sits on the first line.
 - **Monthly invoicing produced one invoice**: the service's Unit of Term is Year, or the whole term falls inside one month.

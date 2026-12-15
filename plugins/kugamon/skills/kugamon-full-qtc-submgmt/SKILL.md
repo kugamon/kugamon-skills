@@ -1,7 +1,7 @@
 ---
 name: kugamon-full-qtc-submgmt
 description: Manage the full Kugamon Quote-to-Cash lifecycle in Salesforce — opportunities, quotes, orders, invoices, payments, shipments, and assets, which uses the kugo2p namespace (Kugamon Quote to Cash). And optionally Managed the full Kugamon Subscription Billing lifecycle  in Salesforce - opportunities, quotes, orders, invoices, payments, shipments, contracts, subscriptions, and assets, which requires the kuga_sub namespace (Kugamon Subscription Management). Detects which packages and versions are installed and adapts accordingly. Covers cancelling subscriptions and contracts, merging contracts, and refreshing renewal opportunity products. Use when users request operations on any Kugamon object.
-version: 0.6.0
+version: 0.6.1
 ---
 
 # Kugamon Quote-to-Cash and Subscription Management
@@ -30,7 +30,7 @@ Full lifecycle skill for Kugamon RevOps for Salesforce.
 | File | Read it for |
 |---|---|
 | `references/object-model.md` | Every kugo2p object with its label, key prefix and purpose; the kuga_sub object and the fields kuga_sub adds to other objects |
-| `references/fields.md` | Field-by-field reference: Opportunity, Opportunity Product, Quote and its lines, Order and its lines, Subscription, Contract, Asset, Product2, APD, Quote Chat |
+| `references/fields.md` | Field-by-field reference: Opportunity, Opportunity Product, Additional Account Info, Quote and its lines, Order and its lines, Subscription, Contract, Asset, Product2, APD, Quote Chat |
 | `references/queries.md` | Ready-to-run SOQL for every workflow |
 | `references/order-release.md` | The Order Release trigger map, what Release builds, and size limits |
 | `references/subscriptions-and-contracts.md` | Full detail for cancelling Subscriptions and Contracts, merging Contracts and refreshing renewal products (Workflows 4a–4d) |
@@ -170,7 +170,10 @@ How they connect:
 - **How an Account gets one.** The AAD is created when a Kugamon-licensed user creates or edits the Account, filled from Kugamon Settings. Accounts created by an unlicensed user or an integration, while Kugamon's triggers were off, or past the first 200 in one transaction may have none — edit and save the Account as a licensed user.
 - **Wrong defaults on a new Quote or Order come from the AAD.** Fix the AAD; existing Quotes and Orders don't change. Creating a Quote or Order fills blank AAD Contacts when the Account has exactly one Contact, and the AAD takes Contacts from Quotes and Orders when it has none for that role.
 - **Releasing an Order needs the AAD's Payment Method, Payment Terms and Days Till Payment Due**, even when the Order has its own.
-- Its `Name` mirrors the Account name (set by Kugamon).
+- **Days Till Payment Due is set from Payment Terms when the AAD is created and when its Payment Terms changes:** `Due Upon Receipt` or blank → 0, `Net N Days` → N. Any other Payment Terms value, and a later edit to Days Till Payment Due alone, are kept. Invoices take their Payment Terms and Due Date days from the AAD, not from the Order (Workflow 5).
+- **The credit fields are for reference only.** Credit Limit (0 or more, by validation rule), Credit Available (a formula: Credit Limit less Account Balance, blanks as 0), Credit Terms and Halt Reason don't stop a Quote, Order, Release or Payment, and aren't copied to any document. An org that wants a credit hold enforced needs its own validation rule or approval process.
+- **Account Balance is set by Kugamon** in the background: the Balance Due of the Account's Approved and Released Orders (Invoices aren't counted). Never write it.
+- Its `Name` mirrors the Account name (set by Kugamon). Every AAD field: `references/fields.md`, Additional Account Info.
 
 ---
 
@@ -483,7 +486,7 @@ Never write "Posted" or "Paid" into Record Status. Balance Due (`kugo2p__Balance
 
 - **Applications are rebuilt each time** a Payment becomes Completed, its amount or target changes, an Order is released, or a Payment moves from Completed to Reversed or Voided. Invoice Payments go to Charges/Credits first, then lines. Order Payments: Approved Orders → Charges/Credits, Product Lines, Service Lines; Released Orders → the Order's Invoice lines; other statuses → nothing applied. An overpayment sits on the first line, so Balance Due can go negative.
 - **Only `Reversed` and `Voided` remove applications.** Moving a Payment from Completed to any other status (Error, Declined, Pending) leaves them in place, by design — use `Reversed` for a manual Payment.
-- **Refunds** are their own negative Payment, linked to the original by `kugo2p__Parent_Transaction__c`; Transaction Type is `Payment`, `Authorization` or `Refund`.
+- **Refunds** are their own negative Payment, linked to the original by `kugo2p__Parent_Transaction__c`; Transaction Type is `Payment`, `Authorization` or `Refund`. A Stripe or manual refund is created `Completed` and copies the original's Payment Type.
 - **Gateways** are `kugo2p__Processor_Connection__c` records (record type = Stripe, Authorize.Net, PayPal or eWay). One Default Connection for the whole org; Test Mode marks terminal payments as test transactions.
 - Charging a card, capturing, voiding and refunding happen in Kugamon's payment screens, run by the user. Don't attempt them through the API, and never enter or store card or bank details.
 
@@ -506,6 +509,7 @@ See Package versions for the kugo2p version these need.
   `Cash App Pay` and `Amazon Pay` aren't values of the picklist, so they save but aren't offered in filters or edit screens. Which methods customers are offered is set in Stripe.
 - **Set-up in Stripe.** The webhook endpoint's path is `/services/apexrest/kugo2p/stripe/webhooks/v1/`. Subscribe it to exactly these five events: `charge.updated`, `payment_intent.succeeded`, `payment_intent.processing`, `payment_intent.requires_action`, `payment_intent.payment_failed`. Without `payment_intent.succeeded` a bank payment never leaves `Pending`; `charge.updated` is what records Stripe's transaction fee. Any other event type is answered with an error and shows in Stripe as a failed delivery.
 - **Not recorded from Stripe:** disputes, and refunds or cancellations made in the Stripe dashboard. Refund from Kugamon's payment screens.
+- **A refund from Kugamon's screens is recorded only when Stripe answers `succeeded`.** The refund Payment is created `Completed`, with Stripe's refund id (`re_…`) as its Transaction Id. For any other answer, such as `pending` (bank refunds can take a few days), the screen shows "Refund request failed." and records nothing, although Stripe has accepted the refund — check the refund in Stripe before trying again. A refund that Stripe fails later (`refund.failed`) isn't picked up: the refund Payment stays `Completed`.
 - **The Online Payment link** pays the record's Balance Due. An `amt` in the link is used only when it is more than zero and no more than the Balance Due; otherwise the page opens for the full Balance Due.
 
 Queries: `references/queries.md`, Payments.

@@ -4,6 +4,27 @@ All notable changes to this repository are documented here. This project loosely
 
 ## [Released]
 
+## [0.6.1] — 2026-12-15
+
+### Added
+
+Record-level content from the Quote to Cash Master Knowledge document as of 14 December 2026 (sections 3.1.2, 3.1.3 and 3.9.4) that 0.6.0 didn't carry:
+
+- **Additional Account Info** — three new points in `SKILL.md`: when Days Till Payment Due is set from Payment Terms, and that other values and later edits are kept; the credit fields (Credit Limit, Credit Available, Credit Terms, Halt Reason) are for reference only and stop nothing; Account Balance is set by Kugamon from Approved and Released Orders.
+- **Stripe refunds** — a new point in Workflow 6: a refund from Kugamon's screens is recorded only when Stripe answers `succeeded`; any other answer shows "Refund request failed." and records nothing although Stripe has accepted the refund; a refund Stripe fails later isn't picked up. The Refunds point adds that a Stripe or manual refund is `Completed` and copies the original's Payment Type.
+- `references/fields.md` — an **Additional Account Info** table: every AAD field, what a new AAD takes from Kugamon Settings, which fields are copied to documents and which are for reference only, and the packaged picklist values. The Parent Transaction row adds what a refund copies.
+- `references/troubleshooting.md` — four entries: an Account on credit hold still gets Quotes and Orders; "Refund request failed." when Stripe has the refund; a Completed refund the customer never received; an Invoice whose Due Date or Payment Terms differ from the Order's.
+
+### Changed
+
+- The Contents entry for `references/fields.md` lists Additional Account Info.
+- Version `0.6.0` → `0.6.1` in `SKILL.md`, `plugin.json` and `marketplace.json`.
+
+### Notes
+
+- Docs-only change. The other seven reference files are unchanged.
+- Left out, because the Master Knowledge doesn't settle them: whether Orders created from an Opportunity or Account take the AAD's Carrier, and whether Orders take Billing Method.
+
 ## [0.6.0] — 2026-12-14
 
 ### Added

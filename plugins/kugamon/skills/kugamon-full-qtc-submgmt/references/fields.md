@@ -45,6 +45,38 @@ Required: `OpportunityId`, `PricebookEntryId` (not `Product2Id`), `Quantity`. St
 | `kuga_sub__DiscountSalesPrice__c`, `kuga_sub__EffectiveDiscount__c` | Formula | Discounted price and effective discount % |
 | `kuga_sub__UpliftRenewalPrice__c` | Formula | Uplift flag from the Product |
 
+## Additional Account Info (`kugo2p__AdditionalAccountDetail__c`)
+
+One per Account (SKILL.md, Additional Account Info). A new AAD takes from Kugamon Settings: the Price Book, the terms and conditions and their Print box, the four Taxable boxes, Warehouse, Default Invoice Schedule, Days Till Payment Due, Payment Method, Payment Terms, Billing Method, Carrier, Delivery Terms and Credit Terms. A document copies the AAD's values when it is created; changing the AAD later doesn't change existing documents. "Reference only" below means nothing in Kugamon refuses or changes a record because of the field. Picklist values are the packaged ones; an org can add its own.
+
+| Field | Notes |
+|---|---|
+| `Name` | Mirrors the Account name (80 characters). Set by Kugamon |
+| `kugo2p__Account__c` | Master-detail to the Account |
+| `kugo2p__ContactBuying__c`, `kugo2p__ContactBilling__c`, `kugo2p__ContactShipping__c` | Defaults for new Quotes and Orders, and for New Invoice. Filled when blank from the Account's only Contact, or from a Quote's or Order's Contact; on Release, copied from the Order for the Contacts its Update Additional Account Info Contacts lists |
+| `kugo2p__Pricebook2Id__c`, `kugo2p__PriceBookName__c` | The default Price Book for new Opportunities, Quotes and Orders. Kugamon finds it by name and keeps the two in step; a new or changed name must match an existing Price Book. Change it with the Choose Price Book button |
+| `kugo2p__PaymentMethod__c` | `Cash`, `Check`, `Debit/Credit Card`, `Invoice`, `Wire`. Default for new Quotes, Orders and Invoices; Release needs it |
+| `kugo2p__PaymentTerms__c` | `Due Upon Receipt`, `Net 7 Days`, `Net 10 Days`, `Net 30 Days`, `Net 45 Days`, `Net 60 Days`, `Net 90 Days`. Default for new Quotes and Orders; Invoices take it from here, not from the Order. A change sets Days Till Payment Due. Release needs it |
+| `kugo2p__DaysTillPaymentDue__c` | Set on insert and when Payment Terms changes: `Due Upon Receipt` or blank → 0, `Net N Days` → N; otherwise kept. An Invoice's Due Date = its Invoice Date + this (blank = 0). Release needs it |
+| `kugo2p__BillingMethod__c` | `Email`, `Print`, `Email and Print`. Copied to new Quotes. Reference only: nothing emails or prints by it |
+| `kugo2p__DeliveryTerms__c` | `FOB Origin`, `FOB Destination`. Default for new Quotes and Orders and for New Invoice |
+| `kugo2p__DiscountPercent__c` | Default header discount for new Quotes and Orders; adds to each line's discount (`pricing-and-decimals.md`) |
+| `kugo2p__IgnoreParentAccountPricing__c` | Checked: the parent Account's Account Pricing doesn't apply to this Account |
+| `kugo2p__Warehouse__c` | Default for new Quotes and Orders and their Product Lines |
+| `kugo2p__Carrier__c` | Default for new Quotes; an Order generated from a Quote takes the Quote's |
+| `kugo2p__TaxLocation__c` | Copied to a new Quote or Order, then to each new line; its rates decide Excise, Sales and Usage tax (SKILL.md, Tax) |
+| `kugo2p__TaxableExcise__c`, `kugo2p__TaxableSales__c`, `kugo2p__TaxableUsage__c`, `kugo2p__TaxableVAT__c` | Copied to new Quotes and Orders. Not used in the tax calculation |
+| `kugo2p__VATRegistration__c`, `kugo2p__ResaleCertificate__c`, `kugo2p__ResaleCertificateExpires__c` | Copied to new Quotes and Orders (VAT Registration also to each new line). Reference only |
+| `kugo2p__VATExemptReason__c` | Reference only; not copied. Must be blank when Taxable VAT/GST is checked (validation rule) |
+| `kugo2p__SpecificTextandTerms__c`, `kugo2p__PrintSpecificTextandTerms__c` | Terms and conditions and their Print box, copied to new Quotes and Orders |
+| `kugo2p__InvoiceSchedule__c` | Used for Orders with no Invoice Schedule of their own |
+| `kugo2p__BillingFrequency__c` | Formula: the Invoice Schedule's Schedule Period, or `One-Time` when there is no schedule or no period |
+| `kugo2p__AccountBalance__c` | Set by Kugamon in the background: the Balance Due of the Account's Approved and Released Orders. Never write it |
+| `kugo2p__CreditLimit__c` | 0 or more (validation rule "Must Have a Credit Limit of $0 or Higher"). Reference only |
+| `kugo2p__CreditAvailable__c` | Formula: Credit Limit less Account Balance, blanks as 0. Reference only |
+| `kugo2p__CreditTerms__c` | `Credit Check Required`, `No Credit Check Required`, `On Credit Hold`, `Suspended`. Reference only |
+| `kugo2p__HaltReason__c` | `Account Closed`, `Account Suspended`. Reference only |
+
 ## Quote (`kugo2p__SalesQuote__c`)
 
 **Createable** (everything else is filled from the AAD and Kugamon Settings):
@@ -179,7 +211,7 @@ Quote to Cash cancels the line's `Scheduled` invoice lines and service delivery 
 | `kugo2p__Amount__c`, `kugo2p__Date__c` | 2 decimals |
 | `kugo2p__Status__c` | `Completed`, `Authorized`, `Scheduled`, `Pending`, `Declined`, `Error`, `Expired`, `Voided`, `Reversed`. `In Process` also appears while a gateway call is under way; it isn't a picklist value |
 | `kugo2p__Transaction_Type__c` | `Payment`, `Authorization`, `Refund` |
-| `kugo2p__Parent_Transaction__c` | The original Payment, on a refund |
+| `kugo2p__Parent_Transaction__c` | The original Payment, on a refund. A Stripe or manual refund is `Completed` and copies the original's Payment Type, card type and last 4 |
 | `kugo2p__Payment_Type__c` | `Cash`, `Check or Money Order`, `Credit Card`, `ECheck`, `Electronic Funds Transfer`, `Other`. Stripe Payments also get `Cash App Pay` and `Amazon Pay`, which aren't picklist values (SKILL.md, Workflow 6) |
 | `kugo2p__Payment_Processor__c`, `kugo2p__Processor_Connection__c`, `kugo2p__Payment_Method__c`, `kugo2p__Payment_Profile__c` | How it was paid |
 | `kugo2p__Transaction_Id__c`, `kugo2p__Memo__c` | Gateway reference and message |
