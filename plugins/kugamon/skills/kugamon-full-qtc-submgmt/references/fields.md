@@ -97,7 +97,7 @@ One per Account (SKILL.md, Additional Account Info). A new AAD takes from Kugamo
 
 **Status**: `kugo2p__RecordStatus__c` (Text 30: `Draft`, `Sent`, `Won`, `Lost`, `Cancelled`) holds the value; `kugo2p__Status__c` is a formula with action links. `kugo2p__DateSent__c` is stamped the first time the Quote is Sent, and `kugo2p__DateClosed__c` the first time it becomes Won, Lost or Cancelled.
 
-**Auto-managed (never set)**: `Name` (`SQ-{YYMMDD}-{0000000}`), `kugo2p__Status__c`, `kugo2p__OnlineApprovalKey__c` (set by Kugamon), and the totals. Formulas: Total, Subtotal, Net, Product and Service Total and Subtotal, Total Discount, Total Tax and Total VAT/GST Amounts. Roll-ups: Product, Service and Charge/Credit Amounts. Stored but recalculated by the line triggers: Product and Service Discount, Tax and VAT/GST Amounts.
+**Auto-managed (never set)**: `Name` (`SQ-{YYMMDD}-{0000000}`), `kugo2p__Status__c`, `kugo2p__OnlineApprovalKey__c` (set by Kugamon), and the totals. Formulas: Total, Subtotal, Net, Product and Service Total and Subtotal, Total Discount, Total Tax and Total VAT/GST Amounts. Roll-ups: Product, Service and Charge/Credit Amounts. Stored but recalculated by the line triggers: Product and Service Discount, Tax and VAT/GST Amounts. What each total includes: `amounts-and-renew.md`.
 
 kuga_sub on Quote: `kuga_sub__ContractNumber__c` (Lookup Contract), `kuga_sub__ContractEndDate__c` (formula).
 
@@ -246,14 +246,15 @@ How they are used is in SKILL.md, Tax.
 | `kuga_sub__ContractNumber__c` | Master-Detail(Contract) | Re-parentable (see Package versions). Deleting a Contract deletes its Subscriptions, which is why Merge Contract moves them first |
 | `kuga_sub__Order__c`, `kuga_sub__OrderServiceLine__c` | Lookups | Source Order and Order Service Line |
 | `kuga_sub__Service__c` | Lookup(Product2) | |
-| `kuga_sub__Quantity__c` | Number(16, 2) | |
+| `kuga_sub__Quantity__c` | Number(14, 4) | 4 decimals (see Package versions; 2 below it) |
 | `kuga_sub__PurchasePrice__c` | Currency(12, 6) | 6 decimals (see Package versions) |
 | `kuga_sub__MRR__c`, `kuga_sub__ARR__c`, `kuga_sub__NetAmount__c`, `kuga_sub__TotalAmount__c` | Currency(16, 2) | |
 | `kuga_sub__StartDate__c`, `kuga_sub__EndDate__c` | Date | |
 | `kuga_sub__Status__c` | Restricted picklist | `Purchased` (set on Order Release), `Provisioned`, `Cancelled`. Setting `Cancelled` runs Workflow 4a |
 | `kuga_sub__Active__c` | Formula | Active now (needs an Effective Contract) |
 | `kuga_sub__IsActive__c` | Checkbox | Resynced from `Active__c` by the scheduled job; drives the Contract's ARR/MRR roll-ups |
-| `kuga_sub__Renew__c`, `kuga_sub__ServiceTerm__c`, `kuga_sub__UnitofTerm__c`, `kuga_sub__OrderRecordType__c` | Formulas | |
+| `kuga_sub__ServiceTerm__c` | Formula (Number) | The Order Service Line's term, rounded to the APD's `kugo2p__ServiceTermScale__c`; blank = a whole number (see Package versions). For the exact term read `kuga_sub__OrderServiceLine__r.kugo2p__ServiceTerm__c`, which MRR and ARR use |
+| `kuga_sub__Renew__c`, `kuga_sub__UnitofTerm__c`, `kuga_sub__OrderRecordType__c` | Formulas | |
 | `kuga_sub__ParentAsset__c`, `kuga_sub__ParentSubscription__c` | Lookups | Kit or bundle members point at their parent |
 
 Contract, Asset and Product2 kuga_sub fields: `object-model.md`.

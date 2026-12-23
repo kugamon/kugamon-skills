@@ -172,6 +172,10 @@ SELECT Id, Name, kuga_sub__Service__r.Name, kuga_sub__Quantity__c, kuga_sub__Pur
 FROM kuga_sub__Subscription__c
 WHERE kuga_sub__ContractNumber__c = '<contract_id>'
 ORDER BY kuga_sub__Service__r.Name
+
+-- Renewal orders that couldn't be created (see Package versions)
+SELECT Id, WhatId, What.Name, OwnerId, ActivityDate, Description
+FROM Task WHERE Subject = 'Renewal Order not created' AND IsClosed = false
 ```
 
 ## Cancellations
@@ -190,6 +194,14 @@ SELECT Id, Name, kugo2p__RecordStatus__c, kugo2p__SalesOrderServiceLine__c
 FROM kugo2p__KugamonInvoiceLine__c
 WHERE kugo2p__SalesOrderServiceLine__c = '<order_service_line_id>'
 ORDER BY CreatedDate
+
+-- Subscriptions cancelled earlier whose renewable Order Service Line was never cancelled.
+-- Older kuga_sub versions never cancelled the line, so review each before changing anything.
+SELECT Id, Name, kuga_sub__ContractNumber__c, kuga_sub__OrderServiceLine__c, LastModifiedDate
+FROM kuga_sub__Subscription__c
+WHERE kuga_sub__Status__c = 'Cancelled'
+  AND kuga_sub__OrderServiceLine__r.kuga_sub__Renew__c = true
+  AND kuga_sub__OrderServiceLine__r.kugo2p__CancelDate__c = null
 ```
 
 ## Merge Contract (read-only eligibility check)
@@ -220,7 +232,7 @@ WHERE kuga_sub__Effective__c = true
 ORDER BY kuga_sub__RenewalOpportunity__r.kuga_sub__DateRequired__c, ContractNumber
 ```
 
-The query reads only what the running user can see; the merge itself is blocked by Quotes and Orders the user can't see.
+In a multi-currency org, also select `CurrencyIsoCode` on both and keep only primaries in the current Contract's currency (the field doesn't exist in a single-currency org). The query reads only what the running user can see; the merge itself is blocked by Quotes and Orders the user can't see.
 
 ## Invoices
 

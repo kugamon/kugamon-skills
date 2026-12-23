@@ -30,9 +30,9 @@ In orgs with subscription management, the standard `Amount` field on Opportunity
 
 | Field | Meaning |
 |---|---|
-| `kugo2p__TotalAmount__c` | Total amount (formula) |
-| `kugo2p__SubtotalAmount__c` | Subtotal before discounts and taxes (formula) |
-| `kugo2p__NetAmount__c` | Net amount (formula) — one of the bases Kugamon can write to the Opportunity Amount |
+| `kugo2p__TotalAmount__c` | Products and services less discounts (formula). Leaves out Charges/Credits, tax and VAT/GST |
+| `kugo2p__SubtotalAmount__c` | Products, services and Charges/Credits, before discounts and taxes (formula) |
+| `kugo2p__NetAmount__c` | Everything the customer pays: Subtotal less discounts, plus tax and VAT/GST (formula) — one of the bases Kugamon can write to the Opportunity Amount |
 
 Kugamon Settings `kugo2p__UpdateOpportunityAmountBasis__c` chooses which total the Primary Quote or Order writes to an Opportunity that has no Products: `Net Amount`, `Total Amount`, or `Total Amount + Additional Charges/Credit Amount`.
 

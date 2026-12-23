@@ -4,6 +4,35 @@ All notable changes to this repository are documented here. This project loosely
 
 ## [Released]
 
+## [0.7.0] — 2026-12-23
+
+Kugamon Subscription Management (`kuga_sub`) 7.2, released 23 December 2026, and corrections from the Quote to Cash Master Knowledge document as of 16 December 2026.
+
+### Added
+
+- Package versions table — a `kuga_sub` 7.2+ row.
+- **Workflow 4** — when a second Activated Contract on an Account is refused, and how several in one save are checked; the "Renewal Order not created" Task left when a renewal order can't be created.
+- `references/queries.md` — open "Renewal Order not created" Tasks; Subscriptions cancelled earlier whose Order Service Line was never cancelled; the currency check for Merge Contract in a multi-currency org.
+- `references/troubleshooting.md` — a renewal order that wasn't created; "You can only have one Effective Contract per Account."; a Subscription's Service Term shown as a whole number; a Tax Location that can't be changed on a Released Order.
+- **Product Setup** — the Service flag can't be changed once the Product is on a Quote, Order or Invoice line.
+
+### Changed
+
+- **Workflow 4a** — from `kuga_sub` 7.2 there is no set number of Subscriptions per cancelling update or transaction. The 200-per-update rule now applies only below it. Upgrading doesn't repair Subscriptions missed earlier.
+- **Workflow 4c** — an eligible primary Contract must have the same currency, in a multi-currency org.
+- `references/fields.md` — Subscription Quantity holds 4 decimals; Service Term is rounded to the Product's Service Term Scale.
+- `references/amounts-and-renew.md` — what Total, Subtotal and Net Amount include on a Quote and Order.
+- **Workflow 4** — the renewal jobs are named as they are on the Subscription Automation screen.
+- Version `0.6.1` → `0.7.0` in `SKILL.md`, `plugin.json` and `marketplace.json`.
+
+### Fixed
+
+- **Tax** — the Tax Location is locked on a Released Order. The skill had said that it could be changed there and that the tax on the Order's Invoices would follow.
+
+### Notes
+
+- Docs-only change. The other four reference files are unchanged.
+
 ## [0.6.1] — 2026-12-15
 
 ### Added

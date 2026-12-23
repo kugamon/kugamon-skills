@@ -25,7 +25,11 @@ Also watch for:
 
 **Alternative the package itself suggests:** end a subscription with an **Expansion Order** carrying a negative quantity of the subscription's service. Releasing it reduces or removes the service on the renewal opportunity.
 
-**Bulk cancellations.** The cancellation logic runs once per transaction. Cancel at most 200 Subscriptions per update call, and don't cancel in two separate updates inside one transaction. Records past the first 200, or in the second update, end up `Cancelled` without the line being stamped or the renewal reduced. The allowance is shared with cancelling Contracts or an Expansion Order (Workflow 4b). After any bulk cancellation, run the check query in `queries.md` (Cancellations).
+**Bulk cancellations** (see Package versions). Every Subscription is processed, however many are cancelled in one update or in several updates inside one transaction. The one exception is a transaction that also cancels or unreleases an Expansion Order (Workflow 4b). A very large cancellation can still reach a Salesforce limit; it then fails with an error and nothing is saved, so split it.
+
+**Below that kuga_sub version,** the cancellation logic runs once per transaction. Cancel at most 200 Subscriptions per update call, and don't cancel in two separate updates inside one transaction. Records past the first 200, or in the second update, end up `Cancelled` without the line being stamped or the renewal reduced. The allowance is shared with cancelling Contracts (Workflow 4b). The same can happen to a few records in a load that allows partial success, when another record in the group is refused.
+
+**Upgrading doesn't repair Subscriptions missed earlier.** After any bulk cancellation, and after an upgrade, run the check queries in `queries.md` (Cancellations).
 
 ## Workflow 4b: Cancel a Contract
 
@@ -39,7 +43,7 @@ Also watch for:
 2. Every Subscription on the Contract with an **End Date after today** that is not already Cancelled is set to `Cancelled`, so each one runs Workflow 4a. Subscriptions **ending today** or with **blank dates** are left as they are (the selection also needs `kuga_sub__Active__c`, which needs an Effective Contract); cancel those individually if wanted.
 3. The Contract can no longer be used for New Expansion Opportunity, New Expansion Order, or Refresh Products.
 
-The 200-per-transaction limit in Workflow 4a applies here too: a Contract with more than 200 live Subscriptions needs the check afterwards.
+The bulk rules in Workflow 4a apply here too: below the kuga_sub version named there, a Contract with more than 200 live Subscriptions needs the check afterwards.
 
 **Cancelling an Order also cancels Subscriptions.** When an Order goes from `Approved` or `Released` to `Cancelled`, kuga_sub sets every Subscription on that Order to `Cancelled`.
 
@@ -61,7 +65,7 @@ Needs the kuga_sub version in Package versions. Folds one Contract (the **curren
 **A Contract is an eligible primary only if**
 
 1. it is Effective (`kuga_sub__Effective__c = true`);
-2. it has the same Price Book and the same Account;
+2. it has the same Price Book and the same Account and, in a multi-currency org, the same currency (see Package versions; below that version the currency isn't compared, so check it yourself);
 3. the current Contract's renewal Date Required falls inside the primary's renewal service window: primary Date Required ≤ current Date Required ≤ primary `kuga_sub__ServiceDateExpires__c`;
 4. it is not the current Contract.
 

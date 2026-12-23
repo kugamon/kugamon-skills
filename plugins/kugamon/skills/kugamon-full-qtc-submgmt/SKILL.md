@@ -1,7 +1,7 @@
 ---
 name: kugamon-full-qtc-submgmt
 description: Manage the full Kugamon Quote-to-Cash lifecycle in Salesforce — opportunities, quotes, orders, invoices, payments, shipments, and assets, which uses the kugo2p namespace (Kugamon Quote to Cash). And optionally Managed the full Kugamon Subscription Billing lifecycle  in Salesforce - opportunities, quotes, orders, invoices, payments, shipments, contracts, subscriptions, and assets, which requires the kuga_sub namespace (Kugamon Subscription Management). Detects which packages and versions are installed and adapts accordingly. Covers cancelling subscriptions and contracts, merging contracts, and refreshing renewal opportunity products. Use when users request operations on any Kugamon object.
-version: 0.6.1
+version: 0.7.0
 ---
 
 # Kugamon Quote-to-Cash and Subscription Management
@@ -72,6 +72,7 @@ FROM InstalledSubscriberPackage
 | `kugo2p` 11.0.5+ | A changed Tax Location on a Quote or Order moves every line to it (Tax). New Invoice and an Invoice Date edit take the Due Date from the AAD (Workflow 5). Date Closed is set on every route that closes a Quote (Workflow 1). Stripe bank (ACH) payments are `Pending` until the bank settles them, and Stripe Payments get a Payment Type (Workflow 6). |
 | `kuga_sub` 7.0+ | Subscription Purchase Price holds 6 decimals. Renewal orders created by the Renewal Order automation take their contacts from the Contract (Workflow 4). |
 | `kuga_sub` 7.1+ | Merge Contract (Workflow 4c). Cancelling a Subscription also cancels its Order Service Line and stops that line's scheduled billing (Workflow 4a). Refresh Products and Order Release leave out cancelled Order Service Lines (Workflow 4d). Subscriptions can be moved to another Contract. |
+| `kuga_sub` 7.2+ | Bulk cancellations are handled in full (Workflow 4a). Several Activated Contracts in one save are each checked on their own dates (Workflow 4). Merge Contract requires the same currency (Workflow 4c). A renewal order that can't be created leaves a Task on its renewal opportunity (Workflow 4). Subscription Quantity and Service Term show up to 4 decimals. |
 
 Below those versions the feature isn't there. In particular, below `kuga_sub` 7.1 there is no Merge Contract, and cancelling a Subscription changes only the Subscription and the renewal opportunity — the Order Service Line and its scheduled invoice lines are left as they were. This table is the only place the skill lists versions; a section below that says "see Package versions" means check it.
 
@@ -196,7 +197,7 @@ What creates what when an Order is released (the full trigger map and the size l
 
 Kugamon's record for each Product2, created automatically with the Product (`kugo2p__ReferenceProduct__c`, which can't be changed). Key fields:
 
-- `kugo2p__Service__c` — **CRITICAL**: service or product. Decides which line object a line lands on, and so whether Subscription or Asset creation can fire. When `HAS_KUGA_SUB = false` it is also the only line-separation rule.
+- `kugo2p__Service__c` — **CRITICAL**: service or product. Decides which line object a line lands on, and so whether Subscription or Asset creation can fire. When `HAS_KUGA_SUB = false` it is also the only line-separation rule. It can't be changed once the Product is on any Quote, Order or Invoice line.
 - `kugo2p__Active__c` — lines can be added only for active APDs.
 - `kugo2p__CreateAsset__c` — `Per Line` / `Per Quantity` / blank; drives Asset creation (Order Product Lines only).
 - `kugo2p__DisableShipments__c`, `kugo2p__DefaultServiceTerm__c`, `kugo2p__UnitofTerm__c` — the Setup type (below).
@@ -261,7 +262,7 @@ Three things decide a line's tax. None of them is the Taxable boxes on the Accou
 - **A tax-exempt customer is a blank Tax Location.** With no Tax Location a line finds no rates, so Excise, Sales and Usage tax are 0. Clear the Tax Location on the Account's AAD, and on any open Quote or Order. Unticking the Taxable boxes on the AAD, Quote or Order does nothing: they are copied from the AAD to the Quote and the Order for reference, and the calculation doesn't read them. VAT/GST has no per-customer switch — it follows the Product.
 - **For reference only:** Resale Certificate, Resale Certificate Expires, VAT Registration and VAT Exempt Reason. They don't change the tax.
 - **Rates are copied when a line is created**, by any route (Kugamon's screens, the API, Data Loader). Saving an existing line, or editing a Tax Rate or VAT/GST Rate, doesn't change it.
-- **Changing the header's Tax Location resets every line** (see Package versions). Every Product Line, Service Line and Charge/Credit Line on the Quote or Order moves to the new location and takes its current Excise, Sales and Usage rates — including a line that had been given a different location by hand. Clearing it sets those rates to 0. It works on any Record Status and doesn't touch VAT/GST. On a Released Order, Invoice Lines calculate their tax from the Order Line, so the tax on its Invoices follows (an Invoice's own Charge/Credit lines keep their rates). Saving the header without changing the Tax Location does nothing; to re-read today's rates, change it to another location and back.
+- **Changing the header's Tax Location resets every line** (see Package versions). Every Product Line, Service Line and Charge/Credit Line on the Quote or Order moves to the new location and takes its current Excise, Sales and Usage rates — including a line that had been given a different location by hand. Clearing it sets those rates to 0. It works on a Quote in any Record Status, and on an Order until it is Released; it doesn't touch VAT/GST. **On a Released Order the Tax Location is locked** and the save is refused: Unrelease the Order (which deletes its Invoice Lines), change it, and release again. Saving the header without changing the Tax Location does nothing; to re-read today's rates, change it to another location and back.
 - **Generate Order uses today's rates**, not the Quote's, by design: an open Quote keeps the tax it was quoted with, and the Order charges the rates in force when it is generated. Clone Quote also re-reads today's rates.
 - **Never write tax or VAT/GST amounts** — Kugamon recalculates them from the line's rates.
 
@@ -398,7 +399,11 @@ Queries for what a Release created: `references/queries.md`, Order Release.
 
 Query active Contracts and their Subscriptions with the queries in `references/queries.md` (Contracts and Subscriptions). Key fields: `Contract.kuga_sub__Effective__c`, ARR/MRR roll-ups, `kuga_sub__RenewalOpportunity__c` (the Current Renewal Opportunity); `kuga_sub__Subscription__c.kuga_sub__Status__c` (`Purchased` / `Provisioned` / `Cancelled`), `kuga_sub__Active__c`.
 
-**Renewal automation.** `ContractRenewalNoticeBatcher` sends renewal emails N days before the Contract ends; `RenewalOrderBatcher` creates renewal orders N days before the end. The renewal order takes its Buying, Billing and Shipping contacts from the Contract in the renewal opportunity's standard Contract field (`kuga_sub__ContactBuying__c`, `kuga_sub__ContactBilling__c`, `kuga_sub__ContactShipping__c`), falling back to the Account's AAD for any the Contract leaves blank (see Package versions). Renewal opportunities carry that standard Contract field only when Kugamon Settings has Extend Contract on Renewal on; the Parent Contract field is always set.
+**One Effective Contract per Account.** When Kugamon Settings' Allow Multiple Active Contracts (`kuga_sub__AllowMultipleActiveContracts__c`) is off, a Contract can't be saved as `Activated` if its dates share a day with another Activated Contract on the Account: "You can only have one Effective Contract per Account." With several Contracts in one save, each is checked on its own dates, against the saved ones and the others in the save; when two overlap, the first is kept and the later one refused. Below the kuga_sub version in Package versions, save Activated Contracts one at a time.
+
+**Renewal automation.** The Contract Renewal Notice Email job sends renewal emails N days before the Contract ends; the Renewal Order Generation job creates renewal orders N days before the end. The renewal order takes its Buying, Billing and Shipping contacts from the Contract in the renewal opportunity's standard Contract field (`kuga_sub__ContactBuying__c`, `kuga_sub__ContactBilling__c`, `kuga_sub__ContactShipping__c`), falling back to the Account's AAD for any the Contract leaves blank (see Package versions). Renewal opportunities carry that standard Contract field only when Kugamon Settings has Extend Contract on Renewal on; the Parent Contract field is always set.
+
+**When a renewal order can't be created** (see Package versions), the partly built order is undone and an open Task, "Renewal Order not created", is left on the renewal opportunity with the reason. It goes to the Opportunity Owner; if inactive, to Kugamon Settings' Administrator User; if none, to the user running the job. The job tries again on its next run and updates the same Task; nothing closes it, so close it once the order exists. The job's failure email lists each opportunity and reason. A failure from a Salesforce limit is emailed but leaves no Task. Query: `references/queries.md` (Contracts and Subscriptions).
 
 ### Contract, Subscription and Renewal actions (buttons)
 
@@ -424,7 +429,7 @@ Give the user the page link with the record Id filled in when an action is UI on
 - **How.** Set `kuga_sub__Subscription__c.kuga_sub__Status__c = 'Cancelled'` — the button does only that, and the trigger does the rest, so an API update has the same effect. Refused when already Cancelled or `kuga_sub__EndDate__c` is before today ("Expired Subscriptions cannot be Cancelled.").
 - **What follows**, for a renewable Order Service Line (with the kuga_sub version in Package versions): the line gets Cancel Date, Cancelled Quantity and Cancel Reason `Subscription Cancelled`; its `Scheduled` invoice lines and delivery schedules become `Cancelled`; the Current Renewal Opportunity's matching product is reduced (silently skipped if it doesn't match exactly); Contract ARR and MRR drop after the next Subscription job. Invoices already generated never change — credit or refund those separately.
 - **Tell the user** when the line isn't renewable (only the Status changes and billing continues), when a child Subscription also needs cancelling, or when the Subscription has no Order Service Line (the cancel fails — report it, don't retry).
-- **Bulk:** at most 200 Subscriptions per update and one cancelling update per transaction; then run the check in `references/queries.md` (Cancellations).
+- **Bulk:** with the kuga_sub version in Package versions, there is no set number per update or transaction; a very large cancellation can still reach a Salesforce limit, and then nothing is saved. Below it, at most 200 Subscriptions per update and one cancelling update per transaction. Either way, run the check in `references/queries.md` (Cancellations) afterwards.
 
 ## Workflow 4b: Cancel a Contract
 
@@ -439,7 +444,7 @@ UI only, and needs the kuga_sub version in Package versions. Folds the **current
 
 - **Where:** `/apex/kuga_sub__MergeContract?id={Contract Id}` (an admin may have to add the button). Never imitate the merge with DML.
 - **Blocked** when the current Contract's Current Renewal Opportunity has any Quote or Order — even ones the user can't see.
-- **Eligible primaries:** Effective, same Price Book and Account, and the current renewal's Date Required inside the primary's renewal service window; the primary's renewal must be a `Renewal` record type pointing back to it.
+- **Eligible primaries:** Effective, same Price Book, Account and (in a multi-currency org, see Package versions) currency, and the current renewal's Date Required inside the primary's renewal service window; the primary's renewal must be a `Renewal` record type pointing back to it.
 - Check eligibility read-only first (`references/queries.md`, Merge Contract). What the merge moves, deletes and refreshes: `references/subscriptions-and-contracts.md` (Workflow 4c).
 
 ## Workflow 4d: Refresh Products on a Renewal Opportunity
@@ -572,4 +577,4 @@ Both chat objects are auto-numbered (`CP-{0000000}` and a 9-digit sequence); don
 - **A Stripe bank payment has been Pending for days** — expected for up to 4 business days, longer if the customer hasn't verified the bank account (Workflow 6).
 - **A status change or Release is refused** — read the message against the checks in Workflow 2.
 - **Order Release not creating Assets, Contracts or Subscriptions** — check the APD `CreateAsset__c`, the Product2 flags, the Order's Generate checkboxes and its status.
-- **A cancelled Subscription is still billing** — check the line's Cancel Reason, the kuga_sub version and whether more than 200 were cancelled in one transaction.
+- **A cancelled Subscription is still billing** — check the line's Cancel Reason, the kuga_sub version and, below the bulk version in Package versions, whether it was cancelled in bulk.
